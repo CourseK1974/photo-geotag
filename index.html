@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>写真に位置情報</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="写真に位置情報">
+<style>
+  :root { color-scheme: light dark; --line: #8886; --accent: #0a7aff; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 640px; padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
+         font: 16px/1.5 -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+  h1 { font-size: 20px; margin: 4px 0 12px; }
+  h2 { font-size: 16px; margin: 18px 0 8px; }
+  button, .button, select, input[type=text] { font: inherit; min-height: 44px; border-radius: 10px;
+         border: 1px solid var(--line); background: transparent; color: inherit; padding: 0 12px; }
+  button, .button { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; width: 100%; font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .row > input[type=text] { flex: 1; min-width: 0; }
+  #file { display: none; }
+  #photos { list-style: none; margin: 8px 0 0; padding: 0; }
+  #photos li { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #photos img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+  #photos div { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+  #map { position: relative; height: 55vh; min-height: 280px; overflow: hidden; border-radius: 10px;
+         background: #ddd; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #tiles img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+  #pin { position: absolute; width: 28px; height: 40px; margin: -40px 0 0 -14px; pointer-events: none; display: none; }
+  #credit { position: absolute; right: 0; bottom: 0; font-size: 10px; background: #fffc; color: #000; padding: 1px 4px; }
+  #zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  #zoom button { width: 44px; background: #fffe; color: #000; justify-content: center; font-size: 22px; }
+  #message { font-size: 14px; white-space: pre-line; }
+  .note { font-size: 13px; opacity: .75; }
+</style>
+</head>
+<body>
+<h1>写真に位置情報を書き込む</h1>
+
+<h2>1. 写真を選ぶ</h2>
+<label class="button primary" for="file">写真を選ぶ</label>
+<input id="file" type="file" accept="image/jpeg" multiple>
+<ul id="photos"></ul>
+
+<h2>2. 場所を指定する</h2>
+<div class="row">
+  <input id="text" type="text" placeholder="座標 または Google マップの URL" autocomplete="off">
+  <button id="show">表示</button>
+</div>
+<div class="row">
+  <button id="paste">貼り付け</button>
+  <select id="source" aria-label="地図の種類">
+    <option value="gsi">地理院地図</option>
+    <option value="photo">地理院 写真</option>
+    <option value="osm">OpenStreetMap</option>
+  </select>
+</div>
+<div id="map">
+  <div id="tiles"></div>
+  <svg id="pin" viewBox="0 0 28 40"><path d="M14 39C6 25 2 20 2 13a12 12 0 0 1 24 0c0 7-4 12-12 26z" fill="#e53935" stroke="#7f0000" stroke-width="2"/><circle cx="14" cy="13" r="4.5" fill="#fff"/></svg>
+  <div id="zoom"><button id="in" aria-label="拡大">＋</button><button id="out" aria-label="縮小">－</button></div>
+  <div id="credit"></div>
+</div>
+<p id="picked" class="note">地図をタップして場所を指定してください。</p>
+
+<h2>3. 書き込んで保存する</h2>
+<button id="make" class="primary" disabled>位置情報を書き込む</button>
+<p></p>
+<button id="save" class="primary" hidden>写真を保存する</button>
+<p id="message"></p>
+<p class="note">元の写真は変わらず、位置情報を書いた写真が新しく保存されます。保存の画面では「画像を保存」を選んでください。<br>
+写真はこの端末の中だけで処理され、送信されません。地図の画像は地図の配布元から読み込みます。</p>
+
+<script src="exif-gps.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SOURCES = {
+  gsi: ["https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", 18, "出典: 国土地理院"],
+  photo: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", 18, "出典: 国土地理院"],
+  osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19, "© OpenStreetMap contributors"],
+};
+let source = "gsi", center = [35.681236, 139.767125], zoom = 12, pin = null;
+let photos = [], results = [], version = 0, loading = 0;
+
+// ---- 地図
+function toWorld([lat, lon], z) {
+  const n = 256 * 2 ** z, rad = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180;
+  return [(lon + 180) / 360 * n, (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * n];
+}
+function fromWorld([x, y], z) {
+  const n = 256 * 2 ** z;
+  return [Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI,
+          (((x / n * 360) % 360) + 360) % 360 - 180];
+}
+const tiles = new Map();
+function draw() {
+  const w = $("map").clientWidth, h = $("map").clientHeight;
+  const c = toWorld(center, zoom), left = Math.round(c[0] - w / 2), top = Math.round(c[1] - h / 2);
+  const n = 2 ** zoom, seen = new Set();
+  for (let ty = Math.floor(top / 256); ty <= Math.floor((top + h) / 256); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + w) / 256); tx++) {
+      const key = `${source}/${zoom}/${tx}/${ty}`;
+      seen.add(key);
+      let img = tiles.get(key);
+      if (!img) {
+        img = new Image();
+        img.alt = "";
+        img.src = SOURCES[source][0].replace("{z}", zoom).replace("{x}", ((tx % n) + n) % n).replace("{y}", ty);
+        img.onerror = () => { img.style.visibility = "hidden"; };
+        tiles.set(key, img);
+        $("tiles").appendChild(img);
+      }
+      img.style.left = `${tx * 256 - left}px`;
+      img.style.top = `${ty * 256 - top}px`;
+    }
+  }
+  tiles.forEach((img, key) => { if (!seen.has(key)) { img.remove(); tiles.delete(key); } });
+  if (pin) {
+    const p = toWorld(pin, zoom);
+    $("pin").style.left = `${p[0] - left}px`;
+    $("pin").style.top = `${p[1] - top}px`;
+  }
+  $("pin").style.display = pin ? "block" : "none";
+  $("credit").textContent = SOURCES[source][2];
+}
+function zoomBy(step, dx = 0, dy = 0) {
+  const next = Math.max(2, Math.min(SOURCES[source][1], zoom + step));
+  if (next === zoom) return;
+  const c = toWorld(center, zoom);
+  const p = toWorld(fromWorld([c[0] + dx, c[1] + dy], zoom), next);
+  zoom = next;
+  center = fromWorld([p[0] - dx, p[1] - dy], zoom);
+  draw();
+}
+const offset = (x, y) => {
+  const r = $("map").getBoundingClientRect();
+  return [x - r.left - r.width / 2, y - r.top - r.height / 2];
+};
+const pointers = new Map();
+let moved = false, spread = 0;
+$("map").addEventListener("pointerdown", (e) => {
+  if (e.target.closest("#zoom")) return;
+  $("map").setPointerCapture(e.pointerId);
+  if (!pointers.size) moved = false;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+  if (pointers.size > 1) { moved = true; spread = 0; }
+});
+$("map").addEventListener("pointermove", (e) => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (!moved && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8) return;
+  moved = true;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 1) {
+    const c = toWorld(center, zoom);
+    center = fromWorld([c[0] - dx, c[1] - dy], zoom);
+    draw();
+  } else {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (!spread) spread = d;
+    else if (d > spread * 1.4 || d < spread / 1.4) {
+      zoomBy(d > spread ? 1 : -1, ...offset((a.x + b.x) / 2, (a.y + b.y) / 2));
+      spread = d;
+    }
+  }
+});
+function release(e) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (e.type === "pointerup" && !moved) {
+    const c = toWorld(center, zoom), o = offset(e.clientX, e.clientY);
+    setLocation(fromWorld([c[0] + o[0], c[1] + o[1]], zoom));
+  }
+}
+$("map").addEventListener("pointerup", release);
+$("map").addEventListener("pointercancel", release);
+$("map").addEventListener("wheel", (e) => {
+  e.preventDefault();
+  zoomBy(e.deltaY < 0 ? 1 : -1, ...offset(e.clientX, e.clientY));
+}, { passive: false });
+$("in").onclick = () => zoomBy(1);
+$("out").onclick = () => zoomBy(-1);
+$("source").onchange = () => { source = $("source").value; zoom = Math.min(zoom, SOURCES[source][1]); draw(); };
+addEventListener("resize", draw);
+
+// ---- 場所と写真
+const format = (p) => `${p[0].toFixed(6)}, ${p[1].toFixed(6)}`;
+function invalidate() {
+  version++;
+  results = [];
+  $("save").hidden = true;
+  $("message").textContent = "";
+  $("make").disabled = !(photos.length && pin);
+}
+function setLocation(p) {
+  pin = p;
+  $("text").value = format(p);
+  $("picked").textContent = `書き込む場所: ${format(p)}`;
+  invalidate();
+  draw();
+}
+function applyText() {
+  const p = ExifGps.parseLocation($("text").value);
+  if (!p) {
+    alert(/goo\.gl/.test($("text").value)
+      ? "短縮リンクからは座標を読めません。Google マップで地点を長押しし、表示された座標をコピーしてください。"
+      : "座標を読み取れませんでした。\n例: 35.658581, 139.745433");
+    return;
+  }
+  center = p;
+  zoom = Math.min(16, SOURCES[source][1]);
+  setLocation(p);
+}
+$("show").onclick = applyText;
+$("text").onkeydown = (e) => { if (e.key === "Enter") applyText(); };
+$("paste").onclick = async () => {
+  try {
+    $("text").value = (await navigator.clipboard.readText()).trim();
+    applyText();
+  } catch (e) {
+    alert("貼り付けできませんでした。入力欄を長押しして「ペースト」してから「表示」を押してください。");
+  }
+};
+
+$("file").onchange = async () => {
+  const files = [...$("file").files];
+  photos.forEach((p) => URL.revokeObjectURL(p.url));
+  photos = [];
+  $("photos").textContent = "";
+  invalidate();
+  const mine = ++loading;                            // 選び直されたら古い読み込みはやめる
+  for (const file of files) {
+    const li = document.createElement("li"), img = new Image(), box = document.createElement("div");
+    const url = URL.createObjectURL(file);
+    img.src = url; img.alt = "";
+    let text;
+    try {
+      const info = ExifGps.readInfo(new Uint8Array(await file.arrayBuffer()));
+      if (mine !== loading) return;
+      photos.push({ file, url });
+      text = `${info.date || "撮影日時なし"}\n位置情報: ${info.gps ? format(info.gps) : "なし"}`;
+    } catch (e) {
+      text = `使えません: ${e.message}`;
+    }
+    box.textContent = `${file.name}\n${text}`;
+    box.style.whiteSpace = "pre-line";
+    li.append(img, box);
+    $("photos").append(li);
+  }
+  $("file").value = "";
+  if (mine === loading) invalidate();
+};
+
+$("make").onclick = async () => {
+  const mine = version, target = pin, made = [], errors = [];
+  $("make").disabled = true;
+  $("message").textContent = "書き込み中...";
+  for (const { file } of photos) {
+    try {
+      const out = ExifGps.writeGps(new Uint8Array(await file.arrayBuffer()), target[0], target[1]);
+      const name = file.name.replace(/\.[^.]*$/, "") + "_gps.jpg";
+      made.push(new File([out], name, { type: "image/jpeg", lastModified: file.lastModified }));
+    } catch (e) {
+      errors.push(`${file.name}: ${e.message}`);
+    }
+  }
+  if (mine !== version) return;                      // 途中で場所や写真が変わった
+  results = made;
+  $("make").disabled = false;
+  $("save").hidden = !made.length;
+  $("message").textContent = `${made.length} 枚に書き込みました。「写真を保存する」を押してください。` +
+    (errors.length ? `\n失敗:\n${errors.join("\n")}` : "");
+};
+
+$("save").onclick = async () => {
+  if (navigator.canShare && navigator.canShare({ files: results })) {
+    try {
+      await navigator.share({ files: results });
+    } catch (e) {
+      if (e.name !== "AbortError") alert("保存の画面を開けませんでした: " + e.message);
+    }
+    return;
+  }
+  results.forEach((f) => {                           // 共有が使えないブラウザはダウンロード
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(f);
+    a.download = f.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  });
+};
+
+draw();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
