@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>使い方 - 写真に位置情報</title>
+<title>使い方 - Photo Geotag Editor</title>
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <style>
   :root { color-scheme: light dark; --accent: #0a7aff; --line: #8885; --soft: #8881; }
@@ -38,7 +38,7 @@
 <a class="back" href="./">‹ アプリに戻る</a>
 <header>
   <img src="icons/icon-180.png" alt="">
-  <h1>写真に位置情報を書き込む<br><small style="font-size:15px;font-weight:normal">使い方（iPhone 版）</small></h1>
+  <h1>Photo Geotag Editor の使い方<br><small style="font-size:15px;font-weight:normal">写真に位置情報を書き込む（iPhone 版）</small></h1>
 </header>
 
 <nav>
@@ -60,6 +60,7 @@
   <li>Google マップでコピーした座標や URL も使えます。</li>
   <li><b>元の写真は変わりません。</b>位置情報を書いた写真を、新しい写真として保存します。</li>
   <li>画像を圧縮し直さないので、画質は落ちません。撮影日時やカメラの情報もそのまま残ります。</li>
+  <li>対応形式：JPEG と PNG（スクリーンショットなど）。iPhone のカメラの写真（HEIC）も使えます（下の「困ったとき」）。</li>
   <li>写真はこの iPhone の中だけで処理し、インターネットには送りません。</li>
 </ul>
 <p>Safari で動くアプリなので、App Store からのインストールは要りません。</p>
@@ -70,7 +71,9 @@
   <li>画面の下の共有ボタン（□ から ↑ が出ているマーク）をタップします。</li>
   <li>「ホーム画面に追加」をタップし、右上の「追加」をタップします。</li>
 </ol>
-<p>ホーム画面にアイコンができ、ほかのアプリと同じように起動できます。</p>
+<p>ホーム画面に「写真に位置情報」のアイコンができ、ほかのアプリと同じように起動できます。</p>
+<p>Safari で開いている間は、画面の上に「ホーム画面に追加すると、アプリのように使えます」という案内が出ます。ホーム画面から開くと出ません。案内がいらない時は、右の × で閉じると次から出なくなります。</p>
+<div class="note">前にホーム画面に追加した方は、アイコンが新しい絵に変わりません。いったんホーム画面のアイコンを削除して、もう一度追加してください。</div>
 
 <h2 id="use">3. 使い方</h2>
 <img class="shot" src="manual_img/1_start.jpg" alt="アプリの最初の画面" width="600" height="1320">
@@ -81,7 +84,7 @@
   <li>位置情報を書き込みたい写真をタップして選び（何枚でも選べます）、「追加」をタップします。</li>
 </ol>
 <p>選んだ写真が並び、撮影日時と、今の位置情報（無ければ「なし」）が出ます。</p>
-<img class="shot" src="manual_img/2_photos.jpg" alt="写真を選んだ後の画面" width="600" height="488">
+<img class="shot" src="manual_img/2_photos.jpg" alt="写真を選んだ後の画面" width="600" height="398">
 <div class="note">選び直すと、前に選んだ写真は一覧から外れます。<b>同じ場所で撮った写真をまとめて選んでください。</b></div>
 
 <h3>手順 2　場所を指定する</h3>
@@ -123,8 +126,8 @@
 <h2 id="faq">6. 困ったとき</h2>
 <dl class="qa">
   <dt>「使えません」と出た写真がある</dt>
-  <dd>このアプリは JPEG の写真に書き込みます。iPhone の写真（HEIC）は、「写真ライブラリ」から選ぶと自動で JPEG に変換されて使えます。
-      「ファイル」アプリから選んだ HEIC や PNG などは使えません。</dd>
+  <dd>このアプリは JPEG と PNG の写真に書き込みます。iPhone のカメラの写真（HEIC）は、「写真ライブラリ」から選ぶと自動で JPEG に変換されて使えます。
+      「ファイル」アプリから選んだ HEIC や、TIFF・RAW などは使えません（Windows 版なら書き込めます）。</dd>
   <dt><span class="btn">貼り付け</span> が使えない</dt>
   <dd>入力欄を長押しして「ペースト」を選び、<span class="btn">表示</span> をタップしてください。</dd>
   <dt>「座標を読み取れませんでした」と出た</dt>
@@ -146,6 +149,6 @@
   <li>地図：© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors／出典：国土地理院（<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル一覧</a>）</li>
 </ul>
 
-<footer>写真に位置情報を書き込む（iPhone 版）　作者：あきやま こういち</footer>
+<footer>Photo Geotag Editor（写真に位置情報を書き込む、iPhone 版）　作者：あきやま こういち</footer>
 </body>
 </html>

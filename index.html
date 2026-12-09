@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>写真に位置情報</title>
+<title>Photo Geotag Editor</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="写真に位置情報">
@@ -14,7 +14,14 @@
   [hidden] { display: none !important; }
   body { margin: 0 auto; max-width: 640px; padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
          font: 16px/1.5 -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
-  h1 { font-size: 20px; margin: 4px 0 12px; }
+  h1 { font-size: 20px; margin: 4px 0 12px; line-height: 1.3; }
+  h1 small { display: block; font-size: 13px; font-weight: normal; opacity: .7; }
+  #hint { display: flex; gap: 10px; align-items: flex-start; padding: 10px; margin: 0 0 8px; border-radius: 12px;
+          background: #0a7aff1a; border: 1px solid #0a7aff55; font-size: 13px; line-height: 1.5; }
+  #hint img { width: 44px; height: 44px; border-radius: 10px; flex: none; }
+  #hint p { margin: 0; flex: 1; }
+  #hint a { color: var(--accent); }
+  #hint button { min-height: 32px; width: 32px; padding: 0; border: 0; font-size: 20px; flex: none; }
   .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .top a { color: var(--accent); white-space: nowrap; font-size: 15px; }
   h2 { font-size: 16px; margin: 18px 0 8px; }
@@ -44,11 +51,17 @@
 </style>
 </head>
 <body>
-<header class="top"><h1>写真に位置情報を書き込む</h1><a href="manual.html">使い方</a></header>
+<header class="top"><h1>Photo Geotag Editor<small>写真に位置情報を書き込む</small></h1><a href="manual.html">使い方</a></header>
+<div id="hint" hidden>
+  <img src="icons/icon-180.png" alt="">
+  <p><b>ホーム画面に追加すると、アプリのように使えます。</b><br>
+  画面の下の共有ボタン（□から↑が出ているマーク）→「ホーム画面に追加」。<a href="manual.html#home">くわしく</a></p>
+  <button id="hintClose" aria-label="案内を閉じる">×</button>
+</div>
 
 <h2>1. 写真を選ぶ</h2>
 <label class="button primary" for="file">写真を選ぶ</label>
-<input id="file" type="file" accept="image/jpeg" multiple>
+<input id="file" type="file" accept="image/jpeg,image/png" multiple>
 <ul id="photos"></ul>
 
 <h2>2. 場所を指定する</h2>
@@ -84,6 +97,20 @@
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+
+// ホーム画面から開いていない時だけ、ホーム画面に追加する案内を出す(×で閉じたら次から出さない)
+(() => {
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  const touch = /iPhone|iPad|iPod/.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
+  let closed = false;
+  try { closed = localStorage.getItem("hintClosed") === "1"; } catch (e) {}
+  if (standalone || !touch || closed) return;
+  $("hint").hidden = false;
+  $("hintClose").addEventListener("click", () => {
+    $("hint").hidden = true;
+    try { localStorage.setItem("hintClosed", "1"); } catch (e) {}
+  });
+})();
 const SOURCES = {
   gsi: ["https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", 18],
   photo: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", 18],
@@ -300,9 +327,11 @@ $("make").onclick = async () => {
   $("message").textContent = "書き込み中...";
   for (const { file } of photos) {
     try {
-      const out = ExifGps.writeGps(new Uint8Array(await file.arrayBuffer()), target[0], target[1]);
-      const name = file.name.replace(/\.[^.]*$/, "") + "_gps.jpg";
-      made.push(new File([out], name, { type: "image/jpeg", lastModified: file.lastModified }));
+      const src = new Uint8Array(await file.arrayBuffer());
+      const out = ExifGps.writeGps(src, target[0], target[1]);
+      const png = ExifGps.isPng(src);
+      const name = file.name.replace(/\.[^.]*$/, "") + (png ? "_gps.png" : "_gps.jpg");
+      made.push(new File([out], name, { type: png ? "image/png" : "image/jpeg", lastModified: file.lastModified }));
     } catch (e) {
       errors.push(`${file.name}: ${e.message}`);
     }

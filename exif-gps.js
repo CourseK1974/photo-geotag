@@ -1,11 +1,11 @@
-// JPEG の Exif に位置情報を読み書きする(再圧縮しない)。ブラウザと Node の両方で使う。
+// JPEG・PNG の Exif に位置情報を読み書きする(再圧縮しない)。ブラウザと Node の両方で使う。
 (function (root) {
   "use strict";
   const SIZES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
   const ascii = (b, at, n) => String.fromCharCode.apply(null, b.subarray(at, at + n));
 
   function segments(b) {
-    if (b[0] !== 0xff || b[1] !== 0xd8) throw new Error("JPEG ではありません。");
+    if (b[0] !== 0xff || b[1] !== 0xd8) throw new Error("JPEG・PNG ではありません。");
     const list = [];
     let p = 2;
     while (p + 4 <= b.length) {
@@ -52,11 +52,89 @@
 
   const inside = (t, e) => e.size > 0 && e.valueAt + e.size <= t.length;
 
+  // ---- PNG ----
+  const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const isPng = (b) => b.length >= 8 && PNG_SIG.every((x, i) => b[i] === x);
+
+  function pngChunks(b) {
+    const list = [];
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    let p = 8;
+    while (p + 12 <= b.length) {
+      const len = v.getUint32(p);
+      const type = ascii(b, p + 4, 4);
+      const end = p + 12 + len;
+      if (end > b.length) throw new Error("PNG の構造が壊れています。");
+      list.push({ type, start: p, data: p + 8, dataEnd: p + 8 + len, end });
+      if (type === "IEND") return list;
+      p = end;
+    }
+    throw new Error("PNG の構造が壊れています。");
+  }
+
+  let crcTable = null;
+  function crc32(b) {
+    if (!crcTable) {
+      crcTable = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        crcTable[n] = c >>> 0;
+      }
+    }
+    let c = 0xffffffff;
+    for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  // eXIf の中身(TIFF)。古いソフトが付けた "Exif\0\0" は取り除く
+  function pngTiff(b, c) {
+    const t = b.subarray(c.data, c.dataEnd);
+    return t.length >= 6 && ascii(t, 0, 6) === "Exif\0\0" ? t.subarray(6) : t;
+  }
+
+  function writePngGps(bytes, lat, lon) {
+    const chunks = pngChunks(bytes);
+    if (chunks[0].type !== "IHDR") throw new Error("PNG の構造が壊れています。");
+    const old = chunks.find((c) => c.type === "eXIf");
+    const tiff = buildTiff(old ? pngTiff(bytes, old) : emptyTiff(), lat, lon);
+    const chunk = new Uint8Array(tiff.length + 12);
+    const cv = new DataView(chunk.buffer);
+    cv.setUint32(0, tiff.length);
+    chunk.set([0x65, 0x58, 0x49, 0x66], 4);          // "eXIf"
+    chunk.set(tiff, 8);
+    cv.setUint32(8 + tiff.length, crc32(chunk.subarray(4, 8 + tiff.length)));
+    // 新しい eXIf は IHDR のすぐ後(画像データより前)に置く。
+    // Apple の iDOT は自分から画像データまでの距離を持つので、
+    // 古い eXIf が iDOT と画像データの間にあった時だけ iDOT を外す(無くても表示は同じ)
+    const idot = chunks.find((c) => c.type === "iDOT");
+    const skip = new Set();
+    if (old) skip.add(old);
+    if (old && idot && old.start > idot.start) skip.add(idot);
+    const parts = [bytes.subarray(0, chunks[0].end), chunk];
+    chunks.slice(1).forEach((c) => { if (!skip.has(c)) parts.push(bytes.subarray(c.start, c.end)); });
+    const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
+    let at = 0;
+    parts.forEach((x) => { out.set(x, at); at += x.length; });
+    return out;
+  }
+
   function readInfo(bytes) {
     const info = { gps: null, date: "" };
-    const seg = segments(bytes).find((s) => isExif(bytes, s));
-    if (!seg) return info;
-    const t = bytes.subarray(seg.start + 10, seg.end);
+    let t;
+    if (isPng(bytes)) {
+      const c = pngChunks(bytes).find((x) => x.type === "eXIf");
+      if (!c) return info;
+      t = pngTiff(bytes, c);
+    } else {
+      const seg = segments(bytes).find((s) => isExif(bytes, s));
+      if (!seg) return info;
+      t = bytes.subarray(seg.start + 10, seg.end);
+    }
+    return readTiffInfo(t, info);
+  }
+
+  function readTiffInfo(t, info) {
     const r = tiffView(t);
     const ifd0 = readIfd(t, r, r.u32(4));
     const exif = ifd0.entries.find((e) => e.tag === 0x8769);
@@ -178,6 +256,7 @@
 
   function writeGps(bytes, lat, lon) {
     if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new Error("緯度・経度が範囲外です。");
+    if (isPng(bytes)) return writePngGps(bytes, lat, lon);
     const segs = segments(bytes);
     const seg = segs.find((s) => isExif(bytes, s));
     const tiff = buildTiff(seg ? bytes.subarray(seg.start + 10, seg.end) : emptyTiff(), lat, lon);
@@ -232,7 +311,7 @@
     return pair && Math.abs(pair[0]) <= 90 && Math.abs(pair[1]) <= 180 ? pair : null;
   }
 
-  const api = { readInfo, writeGps, parseLocation };
+  const api = { readInfo, writeGps, parseLocation, isPng };
   if (typeof module !== "undefined") module.exports = api;
   else root.ExifGps = api;
 })(this);
