@@ -92,20 +92,22 @@
 <p id="message"></p>
 <p class="note">元の写真は変わらず、位置情報を書いた写真が新しく保存されます。保存の画面では「画像を保存」を選んでください。<br>
 写真はこの端末の中だけで処理され、送信されません。地図の画像は地図の配布元から読み込みます。<br>
-版 7</p>
+版 8</p>
 
-<script src="exif-gps.js?v=7"></script>
+<script src="exif-gps.js?v=8"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 
-// ホーム画面から開いていない時だけ、ホーム画面に追加する案内を出す(×で閉じたら次から出さない)
+// iPhone・iPad で、ホーム画面から開いていない時だけ、ホーム画面に追加する案内を出す(×で閉じたら次から出さない)
+// 案内の文は iOS の共有ボタンの説明なので、Android やタッチ対応の PC には出さない
 (() => {
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
-  const touch = /iPhone|iPad|iPod/.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // iPad はパソコンの名前を名乗る
   let closed = false;
   try { closed = localStorage.getItem("hintClosed") === "1"; } catch (e) {}
-  if (standalone || !touch || closed) return;
+  if (standalone || !ios || closed) return;
   $("hint").hidden = false;
   $("hintClose").addEventListener("click", () => {
     $("hint").hidden = true;

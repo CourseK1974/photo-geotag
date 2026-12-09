@@ -125,6 +125,7 @@
     if (old && idot && old.start > idot.start) skip.add(idot);
     const parts = [bytes.subarray(0, chunks[0].end), chunk];
     chunks.slice(1).forEach((c) => { if (!skip.has(c)) parts.push(bytes.subarray(c.start, c.end)); });
+    parts.push(bytes.subarray(chunks[chunks.length - 1].end));   // IEND の後ろに付いたデータもそのまま残す
     const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
     let at = 0;
     parts.forEach((x) => { out.set(x, at); at += x.length; });
