@@ -158,15 +158,22 @@
 
   const emptyTiff = () => new Uint8Array([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0]);
 
-  // iPhone の HDR 写真などは MPF に 1 枚目の大きさを持つので、増えた分を足す
-  function fixMpf(out, seg, delta) {
+  // iPhone の HDR 写真などは MPF に 1 枚目の大きさを持つので、増えた分を足す。
+  // MPF が Exif より前にある場合は、2 枚目以降の位置(MPF からの距離)もずれるので直す
+  function fixMpf(out, seg, delta, shiftOffsets) {
     const t = out.subarray(seg.start + 8, seg.end);
     const r = tiffView(t);
     const e = readIfd(t, r, r.u32(4)).entries.find((x) => x.tag === 0xb002);
     if (!e || !inside(t, e)) return;
     const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
-    const size = v.getUint32(e.valueAt + 4, r.little);
-    if (size) v.setUint32(e.valueAt + 4, size + delta, r.little);
+    const add = (at) => {
+      const x = v.getUint32(at, r.little);
+      if (x) v.setUint32(at, x + delta, r.little);   // 0 は「指定なし」や 1 枚目
+    };
+    add(e.valueAt + 4);
+    if (shiftOffsets) {
+      for (let i = 16; i + 16 <= e.size; i += 16) add(e.valueAt + i + 8);
+    }
   }
 
   function writeGps(bytes, lat, lon) {
@@ -188,7 +195,7 @@
     out.set(bytes.subarray(to), from + app1.length);
     const delta = app1.length - (to - from);
     segments(out).forEach((s) => {
-      if (s.marker === 0xe2 && ascii(out, s.start + 4, 4) === "MPF\0" && s.start > from) fixMpf(out, s, delta);
+      if (s.marker === 0xe2 && ascii(out, s.start + 4, 4) === "MPF\0") fixMpf(out, s, delta, s.start < from);
     });
     return out;
   }

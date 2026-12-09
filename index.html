@@ -11,6 +11,7 @@
 <style>
   :root { color-scheme: light dark; --line: #8886; --accent: #0a7aff; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0 auto; max-width: 640px; padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
          font: 16px/1.5 -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif; }
   h1 { font-size: 20px; margin: 4px 0 12px; }
@@ -31,7 +32,9 @@
          background: #ddd; touch-action: none; user-select: none; -webkit-user-select: none; }
   #tiles img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
   #pin { position: absolute; width: 28px; height: 40px; margin: -40px 0 0 -14px; pointer-events: none; display: none; }
-  #credit { position: absolute; right: 0; bottom: 0; font-size: 10px; background: #fffc; color: #000; padding: 1px 4px; }
+  #credit { position: absolute; right: 0; bottom: 0; max-width: 100%; font-size: 10px; line-height: 1.4; text-align: right;
+            white-space: pre-line; background: #fffd; padding: 2px 4px; }
+  #credit a { color: #0b57d0; text-decoration: underline; }
   #zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 6px; }
   #zoom button { width: 44px; background: #fffe; color: #000; justify-content: center; font-size: 22px; }
   #message { font-size: 14px; white-space: pre-line; }
@@ -80,10 +83,32 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const SOURCES = {
-  gsi: ["https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", 18, "出典: 国土地理院"],
-  photo: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", 18, "出典: 国土地理院"],
-  osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19, "© OpenStreetMap contributors"],
+  gsi: ["https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", 18],
+  photo: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", 18],
+  osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19],
 };
+// 出典の表示とリンク先。地理院の写真は拡大率で元の画像が変わる
+function creditFor() {
+  if (source === "osm") return ["© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"];
+  let text = "出典: 国土地理院(地理院タイル一覧)";
+  if (source === "photo") {
+    if (zoom <= 8) {
+      text += "\nImages on 世界衛星モザイク画像 obtained from site https://lpdaac.usgs.gov/data_access maintained by the NASA Land Processes Distributed Active Archive Center (LP DAAC), USGS/Earth Resources Observation and Science (EROS) Center, Sioux Falls, South Dakota. Source of image data product.";
+    } else if (zoom <= 13) {
+      text += "\nデータソース:Landsat8画像(GSI,TSIC,GEO Grid/AIST), Landsat8画像(courtesy of the U.S. Geological Survey), 海底地形(GEBCO)";
+    } else if (center[0] > 20.3 && center[0] < 20.55 && center[1] > 136 && center[1] < 136.2) {
+      text += "\nGRUS画像(© Axelspace)";
+    }
+  }
+  return [text, "https://maps.gsi.go.jp/development/ichiran.html"];
+}
+function showCredit() {
+  const [text, url] = creditFor();
+  if ($("credit").textContent === text) return;
+  const a = document.createElement("a");
+  a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = text;
+  $("credit").replaceChildren(a);
+}
 let source = "osm", center = [35.681236, 139.767125], zoom = 12, pin = null;
 let photos = [], results = [], version = 0, loading = 0;
 
@@ -127,7 +152,7 @@ function draw() {
     $("pin").style.top = `${p[1] - top}px`;
   }
   $("pin").style.display = pin ? "block" : "none";
-  $("credit").textContent = SOURCES[source][2];
+  showCredit();
 }
 function zoomBy(step, dx = 0, dy = 0) {
   const next = Math.max(2, Math.min(SOURCES[source][1], zoom + step));
@@ -145,7 +170,7 @@ const offset = (x, y) => {
 const pointers = new Map();
 let moved = false, spread = 0;
 $("map").addEventListener("pointerdown", (e) => {
-  if (e.target.closest("#zoom")) return;
+  if (e.target.closest("#zoom, #credit")) return;
   $("map").setPointerCapture(e.pointerId);
   if (!pointers.size) moved = false;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
