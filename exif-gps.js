@@ -4,8 +4,20 @@
   const SIZES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
   const ascii = (b, at, n) => String.fromCharCode.apply(null, b.subarray(at, at + n));
 
+  // JPEG・PNG 以外の時に、何の形式かを伝える
+  function notSupported(b) {
+    const brand = b.length >= 12 && ascii(b, 4, 4) === "ftyp" ? ascii(b, 8, 4) : "";
+    let kind = "";
+    if (b.length >= 12 && ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 4) === "WEBP") kind = "WebP";
+    else if (/^(heic|heix|hevc|mif1|msf1)$/.test(brand)) kind = "HEIC";
+    else if (/^avi[fs]$/.test(brand)) kind = "AVIF";
+    else if (b.length >= 3 && ascii(b, 0, 3) === "GIF") kind = "GIF";
+    else if (b.length >= 4 && (ascii(b, 0, 4) === "II*\0" || ascii(b, 0, 4) === "MM\0*")) kind = "TIFF";
+    return new Error((kind ? `${kind} 形式の写真です。` : "") + "JPEG か PNG の写真を選んでください。");
+  }
+
   function segments(b) {
-    if (b[0] !== 0xff || b[1] !== 0xd8) throw new Error("JPEG・PNG ではありません。");
+    if (b[0] !== 0xff || b[1] !== 0xd8) throw notSupported(b);
     const list = [];
     let p = 2;
     while (p + 4 <= b.length) {
