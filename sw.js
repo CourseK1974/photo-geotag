@@ -1,8 +1,9 @@
 // アプリのファイルを端末に保存する。中身を直したら VERSION を上げる
 // 同じドメインの他のアプリの保存分は消さないよう、名前の頭を 'geotag-' にそろえる
 const PREFIX = 'geotag-';
-const VERSION = PREFIX + 'v4';
-const FILES = ['./', './index.html', './exif-gps.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
+const VERSION = PREFIX + 'v5';
+const FILES = ['./', './index.html', './exif-gps.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
+  './manual.html', './manual_img/1_start.jpg', './manual_img/2_photos.jpg', './manual_img/3_place.jpg', './manual_img/4_saved.jpg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
