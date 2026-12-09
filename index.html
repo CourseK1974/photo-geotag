@@ -96,11 +96,20 @@ function creditFor() {
       text += "\nImages on 世界衛星モザイク画像 obtained from site https://lpdaac.usgs.gov/data_access maintained by the NASA Land Processes Distributed Active Archive Center (LP DAAC), USGS/Earth Resources Observation and Science (EROS) Center, Sioux Falls, South Dakota. Source of image data product.";
     } else if (zoom <= 13) {
       text += "\nデータソース:Landsat8画像(GSI,TSIC,GEO Grid/AIST), Landsat8画像(courtesy of the U.S. Geological Survey), 海底地形(GEBCO)";
-    } else if (center[0] > 20.3 && center[0] < 20.55 && center[1] > 136 && center[1] < 136.2) {
+    } else if (showsGrus()) {
       text += "\nGRUS画像(© Axelspace)";
     }
   }
   return [text, "https://maps.gsi.go.jp/development/ichiran.html"];
+}
+// GRUS 画像の範囲(地理院タイル一覧の案内: 北緯20度24分28秒～20度27分21秒、東経136度3分58秒～136度8分25秒)
+const GRUS = [20 + 24 / 60 + 28 / 3600, 20 + 27 / 60 + 21 / 3600, 136 + 3 / 60 + 58 / 3600, 136 + 8 / 60 + 25 / 3600];
+function showsGrus() {                                // 表示範囲に GRUS 画像の範囲が入っているか
+  const w = $("map").clientWidth, h = $("map").clientHeight, c = toWorld(center, zoom);
+  const [north, west] = fromWorld([c[0] - w / 2, c[1] - h / 2], zoom);
+  let [south, east] = fromWorld([c[0] + w / 2, c[1] + h / 2], zoom);
+  const wraps = east < west;                         // 180 度線をまたぐ場合
+  return south <= GRUS[1] && north >= GRUS[0] && (wraps || (west <= GRUS[3] && east >= GRUS[2]));
 }
 function showCredit() {
   const [text, url] = creditFor();
