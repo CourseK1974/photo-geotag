@@ -1,7 +1,7 @@
 // アプリのファイルを端末に保存する。中身を直したら VERSION を上げる
 // 同じドメインの他のアプリの保存分は消さないよう、名前の頭を 'geotag-' にそろえる
 const PREFIX = 'geotag-';
-const VERSION = PREFIX + 'v1';
+const VERSION = PREFIX + 'v2';
 const FILES = ['./', './index.html', './exif-gps.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

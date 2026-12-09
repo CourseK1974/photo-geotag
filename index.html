@@ -54,9 +54,9 @@
 <div class="row">
   <button id="paste">貼り付け</button>
   <select id="source" aria-label="地図の種類">
+    <option value="osm">OpenStreetMap</option>
     <option value="gsi">地理院地図</option>
     <option value="photo">地理院 写真</option>
-    <option value="osm">OpenStreetMap</option>
   </select>
 </div>
 <div id="map">
@@ -84,7 +84,7 @@ const SOURCES = {
   photo: ["https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg", 18, "出典: 国土地理院"],
   osm: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", 19, "© OpenStreetMap contributors"],
 };
-let source = "gsi", center = [35.681236, 139.767125], zoom = 12, pin = null;
+let source = "osm", center = [35.681236, 139.767125], zoom = 12, pin = null;
 let photos = [], results = [], version = 0, loading = 0;
 
 // ---- 地図
